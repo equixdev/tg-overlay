@@ -1,0 +1,397 @@
+<meta charset="utf-8">
+<title>Electron</title>
+
+<style>
+  :root { --hair: 1px; }   /* JS уточняет до одного физического пикселя */
+
+  * {
+    box-sizing: border-box;
+    border: none;
+    outline: none;
+    margin: 0;
+    padding: 0;
+    cursor: default !important;
+    scrollbar-width: none;          /* Firefox */
+    -ms-overflow-style: none;       /* old Edge */
+  }
+  *::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #fff;
+    font-size: 12px;
+    background: #4a4a4a;            /* просвечивает в 1px зазорах между блоками */
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── верхняя строка ──────────────────────────────────────────────────── */
+  #bar { display: flex; gap: var(--hair); margin-bottom: var(--hair); flex: 0 0 auto; }
+  #bar button { background: #000; color: #fff; font: inherit; padding: 6px 8px; white-space: nowrap; }
+  #title { flex: 1 1 auto; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #title b { font-weight: 600; }
+  #title i { font-style: normal; color: #777; }
+  #title span { color: #777; }
+
+  /* ── экраны ──────────────────────────────────────────────────────────── */
+  .screen { flex: 1 1 auto; min-height: 0; display: none; flex-direction: column; gap: var(--hair); }
+  .screen.on { display: flex; }
+
+  input { display: block; width: 100%; padding: 6px 8px; background: #000; color: #fff; font: inherit; }
+  input::placeholder { color: #666; }
+
+  /* ── список тем ──────────────────────────────────────────────────────── */
+  #topics { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--hair); }
+  #topics button { background: #000; color: #ddd; font: inherit; padding: 6px 8px; text-align: left;
+                   display: flex; gap: 6px; align-items: baseline; }
+  #topics button:hover { color: #fff; background: #151515; }
+  #topics button i { flex: 1 1 auto; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #topics button i em { font-style: normal; color: #777; }
+  #topics button u { flex: 0 0 auto; text-decoration: none; color: #6cf; font-size: 10px; }
+  #empty { background: #000; color: #777; padding: 8px; line-height: 1.45; }
+  #empty[hidden] { display: none; }
+
+  /* ── сообщения ───────────────────────────────────────────────────────── */
+  /* Каждое сообщение — свой чёрный блок; серый фон body просвечивает между ними
+     линией в один физический пиксель, как между вопросами в шпаргалке. */
+  #msgs { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--hair); }
+  .m { background: #000; padding: 5px 8px; }
+  #msgs::after { content: ''; flex: 1 0 auto; background: #000; }   /* пустое место под сообщениями — чёрное, а не серое */
+  .m .t, .m p, .m .h, .m td, .m th { color: #eee; white-space: pre-wrap; overflow-wrap: break-word; }
+
+  /* форматирование — те же цвета, что в шпаргалке */
+  .m > * + *, .m blockquote > * + *, .m li > div > * + * { margin-top: 4px; }
+  .m .h { font-weight: 600; color: #fff; }
+  .m b { font-weight: 600; color: #fff; }
+  .m pre { padding: 0; background: #111; font-family: monospace; color: #ffd479;
+           white-space: pre-wrap; overflow-wrap: break-word; }
+  .m :not(pre) > code { font-family: monospace; background: #222; color: #9cdcfe; }
+  .m blockquote { padding-left: 6px; border-left: 2px solid #444; }
+  .m blockquote p { color: #bbb; }
+  .m mark { background: #554400; color: #fff; }
+  .m hr { border-top: 1px solid #444; }
+  .m ul { list-style: none; }
+  .m li { display: flex; gap: 4px; }
+  .m li > span { flex: 0 0 auto; color: #777; }
+  .m li > div { flex: 1 1 auto; min-width: 0; }
+  .m table { border-collapse: collapse; width: 100%; font-size: inherit; }
+  .m caption { text-align: left; color: #bbb; }
+  .m td, .m th { border: 1px solid #333; padding: 1px 4px; text-align: left; font-weight: 400; }
+  .m th { color: #fff; background: #151515; }
+
+  /* ── служебное ───────────────────────────────────────────────────────── */
+  #setup p { background: #000; padding: 8px; color: #bbb; line-height: 1.5; }
+  #setup p b { color: #fff; }
+  #setup ol { background: #000; padding: 0 8px 8px 24px; color: #bbb; line-height: 1.5; }
+  #hint { flex: 0 0 auto; background: #000; color: #666; padding: 4px 8px; font-size: 10px; }
+  #error { flex: 0 0 auto; background: #400; color: #fbb; padding: 6px 8px; }
+  #error[hidden] { display: none; }
+</style>
+
+<div id="bar">
+  <button id="title"><span>…</span></button>
+  <button id="back" hidden>Темы</button>
+</div>
+
+<div id="error" hidden></div>
+
+<!-- токен бота -->
+<section id="setup" class="screen">
+  <p><b>Токен бота</b> — из @BotFather.</p>
+  <ol>
+    <li>/newbot — получить токен</li>
+    <li>/setprivacy → <b>Disable</b> — иначе бот увидит только команды</li>
+    <li>добавить бота в группу</li>
+  </ol>
+  <input id="token" type="password" placeholder="123456:ABC-DEF...">
+  <div id="hint">Enter — подключиться</div>
+</section>
+
+<!-- выбор темы -->
+<section id="list" class="screen">
+  <input id="filter" type="search" placeholder="Тема">
+  <div id="empty" hidden></div>
+  <div id="topics"></div>
+</section>
+
+<!-- переписка -->
+<section id="chat" class="screen">
+  <div id="msgs"></div>
+</section>
+
+<script>
+'use strict';
+
+const { ipcRenderer } = window.require('electron');
+
+/* Зазоры между блоками должны быть ровно в один физический пиксель, иначе на
+   дробном масштабе они то пропадают, то удваиваются. */
+document.documentElement.style.setProperty('--hair', (1 / window.devicePixelRatio) + 'px');
+
+const $ = id => document.getElementById(id);
+const screens = { setup: $('setup'), list: $('list'), chat: $('chat') };
+
+let stage = 'connecting';
+let current = null;        // выбранная тема { chatId, threadId, chatTitle, name }
+let allTopics = [];
+let botName = '';
+
+function show(name) {
+  for (const id of Object.keys(screens)) screens[id].classList.toggle('on', id === name);
+  $('back').hidden = name !== 'chat';
+}
+
+function fail(text) {
+  $('error').hidden = !text;
+  $('error').textContent = text || '';
+}
+
+/* ── состояние подключения ──────────────────────────────────────────────── */
+
+ipcRenderer.on('tg:state', (_event, state) => {
+  stage = state.stage;
+  fail(state.error || '');
+  if (state.bot) botName = state.bot;
+
+  if (state.stage === 'token') {
+    $('title').innerHTML = '<span>Токен</span>';
+    show('setup');
+    $('token').value = '';
+    $('token').focus();
+    return;
+  }
+  /* Список тем переживает перезапуск, так что показать его есть что уже при
+     соединении. Открытый экран не трогаем: опрос сообщает о каждом обрыве, и это
+     не должно сбивать чтение или ввод в фильтр. */
+  if (screens.list.classList.contains('on')) listTitle();
+  else if (!screens.chat.classList.contains('on')) openList();
+});
+
+$('token').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !$('token').value.trim()) return;
+  ipcRenderer.send('tg:token', $('token').value.trim());
+  $('token').value = '';
+});
+
+/* ── список тем ─────────────────────────────────────────────────────────── */
+
+/* Тем нет, пока в них не написали: Bot API не отдаёт ни список тем, ни историю.
+   Поэтому пустой список — это нормальное состояние, а не ошибка. */
+function listTitle() {
+  $('title').innerHTML = '<span>' +
+    (stage === 'connecting' ? 'Соединение…' : (botName || 'Бот') + ' слушает') + '</span>';
+}
+
+async function openList() {
+  show('list');
+  current = null;
+  listTitle();
+  allTopics = await ipcRenderer.invoke('tg:topics');
+  drawTopics();
+  $('filter').focus();
+}
+
+function drawTopics() {
+  const needle = $('filter').value.trim().toLowerCase();
+  const box = $('topics');
+  box.innerHTML = '';
+
+  let shown = 0;
+  for (const topic of allTopics) {
+    const haystack = (topic.chatTitle + ' ' + topic.name).toLowerCase();
+    if (needle && !haystack.includes(needle)) continue;
+    shown++;
+
+    const button = document.createElement('button');
+    const label = document.createElement('i');
+    label.textContent = topic.name;
+    const chat = document.createElement('em');
+    chat.textContent = '  ' + topic.chatTitle;
+    label.appendChild(chat);
+    button.appendChild(label);
+
+    if (topic.count) {
+      const badge = document.createElement('u');
+      badge.textContent = topic.count;
+      button.appendChild(badge);
+    }
+    button.addEventListener('click', () => openTopic(topic));
+    box.appendChild(button);
+  }
+
+  $('empty').hidden = shown > 0;
+  $('empty').textContent = allTopics.length
+    ? 'Ничего не нашлось.'
+    : 'Пусто. Темы появятся, как только в них кто-нибудь напишет: бот не видит того, что было до него.';
+}
+
+$('filter').addEventListener('input', drawTopics);
+$('filter').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const first = $('topics').querySelector('button');
+  if (first) first.click();
+});
+
+/* Список обновляется сам: новая тема или новое сообщение меняют счётчики. */
+ipcRenderer.on('tg:topics', (_event, topics) => {
+  allTopics = topics;
+  if (screens.list.classList.contains('on')) drawTopics();
+});
+
+/* ── переписка ──────────────────────────────────────────────────────────── */
+
+/* Форматирование собираем из элементов, а не через innerHTML: текст чужой, а в окне
+   включён nodeIntegration. Теги берём только из этого списка. */
+const INLINE_TAGS = new Set(['b', 'i', 'u', 's', 'code', 'mark', 'sub', 'sup']);
+
+function el(tag, className, children) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (children) element.append(...children);
+  return element;
+}
+
+function inlineNodes(nodes) {
+  return (nodes || []).map(item => {
+    if (typeof item === 'string') return document.createTextNode(item);
+    const children = inlineNodes(item.children);
+    return INLINE_TAGS.has(item.tag) ? el(item.tag, null, children) : el('span', null, children);
+  });
+}
+
+function blockNode(block) {
+  switch (block.type) {
+    case 'h': return el('div', 'h', inlineNodes(block.inline));
+    case 'pre': return el('pre', null, [document.createTextNode(block.text)]);
+    case 'hr': return el('hr');
+    case 'quote': return el('blockquote', null, block.blocks.map(blockNode));
+    case 'list': return el('ul', null, block.items.map(item => el('li', null, [
+      el('span', null, [document.createTextNode(item.marker)]),
+      el('div', null, item.blocks.map(blockNode))
+    ])));
+    case 'table': {
+      const rows = block.rows.map(row => el('tr', null, row.map(cell =>
+        el(cell.header ? 'th' : 'td', null, inlineNodes(cell.inline)))));
+      const caption = block.caption.length ? [el('caption', null, inlineNodes(block.caption))] : [];
+      return el('table', null, [...caption, ...rows]);
+    }
+    default: return el('p', null, inlineNodes(block.inline));
+  }
+}
+
+/* Без автора, без времени и без пометки о правке, блоки разделены полосами. id
+   сообщения лежит в data-id — по нему правка молча заменяет блок, а повтор не
+   рисуется дважды. */
+function node(message) {
+  const wrap = document.createElement('div');
+  wrap.className = 'm';
+  wrap.dataset.id = message.id;
+
+  if (message.blocks) {
+    wrap.append(...message.blocks.map(blockNode));
+  } else {
+    const body = document.createElement('div');
+    body.className = 't';
+    body.textContent = message.text;
+    wrap.append(body);
+  }
+  return wrap;
+}
+
+async function openTopic(topic) {
+  current = topic;
+  $('title').innerHTML = '';
+  $('title').append(
+    Object.assign(document.createElement('b'), { textContent: topic.name }),
+    Object.assign(document.createElement('i'), { textContent: '  ' + topic.chatTitle })
+  );
+  $('msgs').innerHTML = '';
+  show('chat');
+
+  const history = await ipcRenderer.invoke('tg:history', topic.chatId, topic.threadId);
+  if (current !== topic) return;          // пока ждали, открыли другую тему
+  /* replaceChildren, а не append: сообщение, пришедшее во время загрузки,
+     уже есть в истории — дописанную копию затираем вместе со всем остальным. */
+  const frag = document.createDocumentFragment();
+  for (const message of history) frag.appendChild(node(message));
+  $('msgs').replaceChildren(frag);
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+
+/* Дописываем, только если открыта та самая тема. Прокрутку вниз двигаем лишь
+   когда пользователь и так внизу — иначе чтение старого дёргается. */
+ipcRenderer.on('tg:message', (_event, payload) => {
+  if (!current || payload.chatId !== current.chatId || payload.threadId !== current.threadId) return;
+  const box = $('msgs');
+  const fresh = node(payload.message);
+  const existing = box.querySelector(`[data-id="${payload.message.id}"]`);
+  if (existing) {                         // правка или повтор — на том же месте
+    existing.replaceWith(fresh);
+    return;
+  }
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.appendChild(fresh);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+});
+
+$('back').addEventListener('click', openList);
+$('title').addEventListener('click', () => { if (stage === 'polling' && current) openList(); });
+
+/* ── окно ───────────────────────────────────────────────────────────────── */
+/* Alt + перетаскивание — двигать, Alt + колесо — прозрачность. Размер и закрытие
+   ловит main через before-input-event. */
+
+let altPressed = false;
+let dragging = false;
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Alt') { e.preventDefault(); altPressed = true; }
+});
+
+document.addEventListener('keyup', e => {
+  if (e.key !== 'Alt') return;
+  altPressed = false;
+  if (dragging) { dragging = false; ipcRenderer.send('end-drag'); }
+});
+
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !altPressed) return;
+  e.preventDefault();
+  dragging = true;
+  ipcRenderer.send('start-drag', { x: e.screenX, y: e.screenY });
+});
+
+document.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  if (!(e.buttons & 1) || !altPressed) {     // кнопку или Alt отпустили за пределами окна
+    dragging = false;
+    ipcRenderer.send('end-drag');
+    return;
+  }
+  e.preventDefault();
+  ipcRenderer.send('update-drag', { x: e.screenX, y: e.screenY });
+});
+
+document.addEventListener('mouseup', e => {
+  if (e.button === 0 && dragging) { dragging = false; ipcRenderer.send('end-drag'); }
+});
+
+let lastWheel = 0;
+document.addEventListener('wheel', e => {
+  if (!altPressed) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const now = Date.now();
+  if (now - lastWheel < 50) return;
+  lastWheel = now;
+  ipcRenderer.send('adjust-opacity', e.deltaY > 0 ? -0.1 : 0.1);
+}, { passive: false });
+
+window.addEventListener('blur', () => {
+  altPressed = false;
+  if (dragging) { dragging = false; ipcRenderer.send('end-drag'); }
+});
+</script>

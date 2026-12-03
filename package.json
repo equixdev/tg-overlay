@@ -1,0 +1,61 @@
+{
+  "name": "tg-overlay",
+  "version": "0.2.1",
+  "private": true,
+  "main": "main.js",
+  "description": "Оверлей для чтения тем Telegram-форума ботом. Не виден при демонстрации экрана.",
+  "scripts": {
+    "setup": "node scripts/create-shortcut.js",
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^25.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "dev.equix.tg",
+    "productName": "Electron",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "bot.js",
+      "rich.js",
+      "index.html",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Electron-${version}.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "dmg": {
+      "artifactName": "Electron-${version}-${arch}.dmg"
+    }
+  }
+}
